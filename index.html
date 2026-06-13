@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>WebRTC Viewer</title>
+</head>
+
+<body>
+
+<h2>Stream Viewer</h2>
+
+<video
+    id="remoteVideo"
+    autoplay
+    playsinline
+    muted
+    controls
+    style="
+        width: 640px;
+        height: 360px;
+        border: 4px solid red;
+        background: lime;
+    ">
+</video>
+
+<script>
+const videoElem = document.getElementById("remoteVideo");
+
+const pc = new RTCPeerConnection({
+    iceServers: [
+        { urls: "stun:stun.l.google.com:19302" }
+    ]
+});
+
+const ws = new WebSocket(
+    "ws://" + location.hostname + ":25565"
+);
+
+ws.onopen = () => {
+    console.log("WS: open");
+};
+
+ws.onerror = (e) => {
+    console.error("WS: error", e);
+};
+
+ws.onclose = () => {
+    console.log("WS: close");
+};
+
+ws.onmessage = async (ev) => {
+    console.log("WS: message", ev.data);
+
+    const msg = JSON.parse(ev.data);
+
+    if (msg.sdp) {
+
+        console.log("Signaling: remote SDP", msg.type);
+
+        await pc.setRemoteDescription(msg);
+
+        if (msg.type === "offer") {
+
+            const answer = await pc.createAnswer();
+
+            await pc.setLocalDescription(answer);
+
+            ws.send(JSON.stringify({
+                type: answer.type,
+                sdp: answer.sdp
+            }));
+
+            console.log("Signaling: sent answer");
+        }
+
+    } else if (msg.candidate) {
+
+        console.log("Signaling: remote candidate", msg);
+
+        try {
+            await pc.addIceCandidate(msg);
+            console.log("ICE: addIceCandidate OK");
+        } catch (err) {
+            console.error("ICE candidate error", err);
+        }
+    }
+};
+
+pc.onicecandidate = (ev) => {
+
+    if (ev.candidate) {
+
+        console.log("ICE local candidate", ev.candidate);
+
+        ws.send(JSON.stringify(ev.candidate));
+
+    } else {
+
+        console.log("ICE gathering complete");
+    }
+};
+
+pc.oniceconnectionstatechange = () => {
+    console.log("ICE state:", pc.iceConnectionState);
+};
+
+pc.onconnectionstatechange = () => {
+    console.log("PC state:", pc.connectionState);
+};
+
+pc.ondatachannel = (ev) => {
+
+    console.log(
+        "DataChannel created from remote:",
+        ev.channel.label
+    );
+
+    const dc = ev.channel;
+
+    dc.onopen = () => {
+        console.log("DC: open");
+    };
+
+    dc.onmessage = (ev) => {
+        console.log("DC: message:", ev.data);
+    };
+
+    dc.onclose = () => {
+        console.log("DC: close");
+    };
+
+    dc.onerror = (e) => {
+        console.error("DC: error", e);
+    };
+};
+
+pc.ontrack = async (ev) => {
+
+    console.log("TRACK:");
+    console.log("kind:", ev.track.kind);
+    console.log("track:", ev.track);
+    console.log("streams:", ev.streams);
+
+    const stream = ev.streams[0];
+
+    if (!stream) {
+        console.error("No stream received!");
+        return;
+    }
+
+    videoElem.srcObject = stream;
+
+    console.log("Attached stream");
+
+    videoElem.onloadedmetadata = async () => {
+
+        console.log(
+            "Metadata loaded:",
+            videoElem.videoWidth,
+            "x",
+            videoElem.videoHeight
+        );
+
+        try {
+
+            await videoElem.play();
+
+            console.log("video.play() succeeded");
+
+        } catch (err) {
+
+            console.error("video.play() failed", err);
+        }
+    };
+
+    videoElem.onplaying = () => {
+        console.log("VIDEO PLAYING");
+    };
+
+    videoElem.onpause = () => {
+        console.log("VIDEO PAUSED");
+    };
+
+    videoElem.onerror = (e) => {
+        console.error("VIDEO ERROR", e);
+    };
+};
+
+setInterval(async () => {
+
+    console.log("----- VIDEO STATE -----");
+
+    console.log(
+        "readyState:",
+        videoElem.readyState
+    );
+
+    console.log(
+        "currentTime:",
+        videoElem.currentTime
+    );
+
+    console.log(
+        "paused:",
+        videoElem.paused
+    );
+
+    console.log(
+        "videoWidth:",
+        videoElem.videoWidth
+    );
+
+    console.log(
+        "videoHeight:",
+        videoElem.videoHeight
+    );
+
+    const stats = await pc.getStats();
+
+    stats.forEach(report => {
+
+        if (report.type === "inbound-rtp" &&
+            report.kind === "video")
+        {
+            console.log(
+                "VIDEO RTP",
+                {
+                    framesReceived:
+                        report.framesReceived,
+
+                    framesDecoded:
+                        report.framesDecoded,
+
+                    framesDropped:
+                        report.framesDropped,
+
+                    packetsReceived:
+                        report.packetsReceived,
+
+                    keyFramesDecoded:
+                        report.keyFramesDecoded,
+
+                    bytesReceived:
+                        report.bytesReceived
+                }
+            );
+        }
+
+        if (report.type === "track") {
+
+            console.log(
+                "TRACK STATS",
+                {
+                    framesReceived:
+                        report.framesReceived,
+
+                    framesDecoded:
+                        report.framesDecoded,
+
+                    framesDropped:
+                        report.framesDropped
+                }
+            );
+        }
+    });
+
+}, 2000);
+
+</script>
+
+</body>
+</html>
