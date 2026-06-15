@@ -31,7 +31,11 @@ add_library(encoders
 
 target_include_directories(encoders PUBLIC src)
 
-add_executable(videoStreamer src/main.cpp)
+add_executable(videoStreamer
+    src/main.cpp
+    src/webrtc/WebRTCSession.cpp
+    src/pipeline/VideoPipeline.cpp
+)
 
 target_include_directories(videoStreamer PRIVATE
     ${AVCODEC_INCLUDE_DIRS}
