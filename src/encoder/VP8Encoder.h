@@ -1,0 +1,31 @@
+#pragma once
+
+#include "encoder/IEncoder.h"
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/frame.h>
+#include <libavutil/imgutils.h>
+}
+
+#include <atomic>
+
+class VP8Encoder : public IEncoder {
+public:
+    VP8Encoder();
+    ~VP8Encoder();
+
+    bool init(const EncoderConfig& cfg) override;
+    bool encode(const Frame& frame, std::vector<uint8_t>& out) override;
+    void requestKeyFrame() override;
+
+private:
+    AVCodecContext* m_ctx = nullptr;
+    AVFrame* m_frame = nullptr;
+
+    int m_width = 0;
+    int m_height = 0;
+    int64_t m_pts = 0;
+
+    std::atomic<bool> m_forceKeyFrame{false};
+};

@@ -11,20 +11,16 @@
 #include <queue>
 #include <vector>
 
-extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavutil/imgutils.h>
-#include <libavutil/opt.h>
-#include <libavutil/frame.h>
-}
+#include "encoder/IEncoder.h"
+#include "encoder/VP8Encoder.h"
 
 using json = nlohmann::json;
 
 static int g_ws = -1;
 static int g_pc = -1;
 static int g_dc = -1;
+static int g_videoTrack = -1;
 static bool g_running = true;
-std::atomic<bool> forceKeyframe{true};
 
 static uint32_t rtpTimestamp = 0;
 static const uint32_t RTP_CLOCK = 90000;
@@ -51,10 +47,6 @@ void generateFakeFrame(uint8_t* y, uint8_t* u, uint8_t* v, int width, int height
     }
 }
 
-struct Frame {
-    std::vector<uint8_t> y, u, v;
-};
-
 class FrameQueue {
 public:
     void push(Frame f) {
@@ -77,89 +69,12 @@ private:
     std::queue<Frame> q;
 };
 
-struct Vp8Encoder {
-    AVCodecContext* ctx = nullptr;
-    AVFrame* frame = nullptr;
-    int64_t pts = 0;
-
-    Vp8Encoder(int width, int height, int fps) {
-        const AVCodec* codec = avcodec_find_encoder(AV_CODEC_ID_VP8);
-        ctx = avcodec_alloc_context3(codec);
-
-        ctx->width = width;
-        ctx->height = height;
-        ctx->time_base = {1, fps};
-        ctx->framerate = {fps, 1};
-        ctx->pix_fmt = AV_PIX_FMT_YUV420P;
-        ctx->bit_rate = 2'000'000;
-        ctx->gop_size = fps;
-        ctx->max_b_frames = 0;
-
-        avcodec_open2(ctx, codec, nullptr);
-
-        frame = av_frame_alloc();
-        frame->format = ctx->pix_fmt;
-        frame->width = width;
-        frame->height = height;
-        av_frame_get_buffer(frame, 32);
-    }
-
-    ~Vp8Encoder() {
-        avcodec_free_context(&ctx);
-        av_frame_free(&frame);
-    }
-
-    bool encode(const Frame& in, std::vector<uint8_t>& out) {
-        if (av_frame_make_writable(frame) < 0) {
-            return false;
-        }
-
-        if (forceKeyframe.exchange(false)) {
-            frame->pict_type = AV_PICTURE_TYPE_I;
-        }
-        else {
-            frame->pict_type = AV_PICTURE_TYPE_NONE;
-        }
-
-        memcpy(frame->data[0], in.y.data(), ctx->width * ctx->height);
-        memcpy(frame->data[1], in.u.data(), (ctx->width * ctx->height) / 4);
-        memcpy(frame->data[2], in.v.data(), (ctx->width * ctx->height) / 4);
-
-        frame->pts = pts++;
-
-        int ret = avcodec_send_frame(ctx, frame);
-
-        if (ret < 0) {
-            char err[128];
-            av_strerror(ret, err, sizeof(err));
-            std::cout << "send_frame failed: " << err << std::endl;
-            return false;
-        }
-
-        AVPacket pkt;
-        av_init_packet(&pkt);
-
-        while ((ret = avcodec_receive_packet(ctx, &pkt)) == 0) {
-            out.assign(pkt.data, pkt.data + pkt.size);
-            std::cout
-                << "VP8 packet size="
-                << pkt.size
-                << " key="
-                << ((pkt.flags & AV_PKT_FLAG_KEY) ? 1 : 0)
-                << std::endl;
-            av_packet_unref(&pkt);
-
-            return true;
-        }
-
-        return false;
-    }
-};
-
 struct EncoderSystem {
     FrameQueue queue;
     std::thread worker;
     std::atomic<bool> running{false};
+
+    std::unique_ptr<VP8Encoder> enc;
 
     int trackId = -1;
 
@@ -168,7 +83,15 @@ struct EncoderSystem {
         running = true;
 
         worker = std::thread([=]() mutable {
-            auto enc = std::make_unique<Vp8Encoder>(w, h, fps);
+            enc = std::make_unique<VP8Encoder>();
+
+            EncoderConfig cfg;
+            cfg.width = w;
+            cfg.height = h;
+            cfg.fps = fps;
+            cfg.bitrate = 4'000'000;
+
+            enc->init(cfg);
 
             while (running) {
                 Frame f = queue.pop();
@@ -189,6 +112,12 @@ struct EncoderSystem {
         running = false;
         if (worker.joinable()) {
             worker.join();
+        }
+    }
+
+    void requestKeyFrame() {
+        if (enc) {
+            enc->requestKeyFrame();
         }
     }
 };
@@ -243,13 +172,12 @@ void onIceStateChange(int pc, rtcIceState state, void *userPtr) {
     std::cout << "ICE state: " << state << std::endl;
 
     if (state == RTC_ICE_COMPLETED) {
-        int trackId = *(int*)rtcGetUserPointer(pc);
-
         static std::atomic<bool> started(false);
         if (started.exchange(true)) {
             return;
         }
-        encoder.start(640, 360, 30, trackId);
+        auto* sys = static_cast<EncoderSystem*>(rtcGetUserPointer(pc));
+        sys->start(640, 360, FPS, g_videoTrack);
         std::thread(startFrameProducer).detach();
     }
 }
@@ -344,6 +272,7 @@ void onWSOpen(int ws, void *userPtr) {
         "a=rtcp-fb:96 goog-remb\r\n";
 
     int videoTrack = rtcAddTrack(g_pc, videoSdp);
+    g_videoTrack = videoTrack;
 
     if (videoTrack < 0) {
         std::cout << "Failed to add track: " << videoTrack << std::endl;
@@ -365,9 +294,13 @@ void onWSOpen(int ws, void *userPtr) {
     rtcChainRtcpReceivingSession(videoTrack);
     rtcChainRtcpSrReporter(videoTrack);
     rtcChainRtcpNackResponder(videoTrack, 512);
-    rtcChainPliHandler(videoTrack, [](int tr, void*) { forceKeyframe = true; });
+    rtcChainPliHandler(videoTrack, [](int tr, void* user) {
+        auto* sys = static_cast<EncoderSystem*>(user);
+        sys->requestKeyFrame();
+    });
 
-    rtcSetUserPointer(g_pc, new int(videoTrack));
+    rtcSetUserPointer(g_pc, &encoder);
+    rtcSetUserPointer(videoTrack, &encoder);
 
     g_dc = rtcCreateDataChannel(g_pc, "test");
     rtcSetOpenCallback(g_dc, onDCOpen);
