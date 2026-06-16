@@ -9,8 +9,8 @@ EncoderFactory::create(EncoderType type) {
         case EncoderType::VP8:
             return std::make_unique<VP8Encoder>();
 
-        //case EncoderType::H264_NVENC:
-            //return std::make_unique<H264NVENCEncoder>();
+        case EncoderType::H264_NVENC:
+            return std::make_unique<H264NVENCEncoder>();
     }
     return nullptr;
 }

@@ -3,7 +3,6 @@
 #include <nlohmann/json.hpp>
 #include <iostream>
 #include <memory>
-#include "encoder/VP8Encoder.h"
 #include "encoder/EncoderFactory.h"
 
 using json = nlohmann::json;
@@ -203,10 +202,10 @@ void WebRTCSession::onIceStateChange(rtcIceState state) {
 
     started = true;
 
-    m_pipeline.setOutputCallback([this](std::vector<uint8_t>& vp8) {
+    m_pipeline.setOutputCallback([this](std::vector<uint8_t>& frame) {
         m_rtpTimestamp += m_rtpTimestampStep;
         rtcSetTrackRtpTimestamp(m_videoTrack, m_rtpTimestamp);
-        rtcSendMessage(m_videoTrack, reinterpret_cast< const char*>( vp8.data()), static_cast<int>(vp8.size()));
+        rtcSendMessage(m_videoTrack, reinterpret_cast< const char*>( frame.data()), static_cast<int>(frame.size()));
     });
 
     std::cout << "Streaming enabled" << std::endl;
