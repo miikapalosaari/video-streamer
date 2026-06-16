@@ -106,3 +106,15 @@ bool VP8Encoder::encode(const Frame& in, std::vector<uint8_t>& out) {
 void VP8Encoder::requestKeyFrame() {
     m_forceKeyFrame.store(true, std::memory_order_relaxed);
 }
+
+std::string VP8Encoder::getSdp() const {
+    return
+        "a=rtpmap:96 VP8/90000\r\n"
+        "a=rtcp-fb:96 nack\r\n"
+        "a=rtcp-fb:96 nack pli\r\n"
+        "a=rtcp-fb:96 goog-remb\r\n";
+}
+
+void VP8Encoder::setupPacketizer(int track, rtcPacketizerInit& packetizer) const {
+    rtcSetVP8Packetizer(track, &packetizer);
+}

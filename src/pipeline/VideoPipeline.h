@@ -13,7 +13,7 @@ class VideoPipeline {
 public:
     using EncodedCallback = std::function<void(std::vector<uint8_t>&)>;
 
-    void start(int width, int height, int fps);
+    void start(int width, int height, int fps, int bitrate);
     void stop();
 
     void pushFrame(Frame f);
@@ -22,6 +22,8 @@ public:
     void setOutputCallback(EncodedCallback cb);
 
     void requestKeyFrame();
+
+    IEncoder* getEncoder() const;
 
 private:
     void workerLoop();

@@ -26,10 +26,14 @@ add_library(nlohmann INTERFACE)
 target_include_directories(nlohmann INTERFACE ext/json)
 
 add_library(encoders
+    src/encoder/EncoderFactory.cpp
     src/encoder/VP8Encoder.cpp
+    src/encoder/H264NVENCEncoder.cpp
 )
 
 target_include_directories(encoders PUBLIC src)
+
+target_link_libraries(encoders PUBLIC LibDataChannel::LibDataChannel)
 
 add_executable(videoStreamer
     src/main.cpp

@@ -7,10 +7,11 @@
 
 #include "core/Frame.h"
 #include "pipeline/VideoPipeline.h"
+#include "encoder/EncoderFactory.h"
 
 class WebRTCSession {
 public:
-    WebRTCSession();
+    WebRTCSession(int w, int h, int fps, int br, EncoderType encoderType);
     ~WebRTCSession();
 
     void onWSOpen(int ws);
@@ -36,6 +37,9 @@ private:
     int m_videoTrack = -1;
 
     uint32_t m_rtpTimestamp = 0;
+    uint32_t m_rtpTimestampStep = 0;
+    uint32_t m_fps;
 
+    IEncoder* m_encoder = nullptr;
     VideoPipeline m_pipeline;
 };

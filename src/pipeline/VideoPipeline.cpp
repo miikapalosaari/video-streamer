@@ -8,7 +8,7 @@ void VideoPipeline::setOutputCallback(EncodedCallback cb) {
     m_output = std::move(cb);
 }
 
-void VideoPipeline::start(int width, int height, int fps) {
+void VideoPipeline::start(int width, int height, int fps, int bitrate) {
     m_running = true;
 
     m_worker = std::thread([=] {
@@ -16,7 +16,7 @@ void VideoPipeline::start(int width, int height, int fps) {
         cfg.width = width;
         cfg.height = height;
         cfg.fps = fps;
-        cfg.bitrate = 4'000'000;
+        cfg.bitrate = bitrate;
 
         m_encoder->init(cfg);
 
@@ -54,4 +54,8 @@ void VideoPipeline::requestKeyFrame() {
     if (m_encoder) {
         m_encoder->requestKeyFrame();
     }
+}
+
+IEncoder* VideoPipeline::getEncoder() const {
+    return m_encoder.get();
 }

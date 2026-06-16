@@ -7,8 +7,14 @@
 #include <cstring>
 
 #include "webrtc/WebRTCSession.h"
+#include "encoder/EncoderFactory.h"
 
-static WebRTCSession session;
+constexpr uint32_t WIDTH = 640;
+constexpr uint32_t HEIGHT = 360;
+constexpr uint32_t FPS = 60;
+constexpr uint32_t BITRATE = 4'000'000;
+
+static WebRTCSession session(WIDTH, HEIGHT, FPS, BITRATE, EncoderType::VP8);
 
 static std::atomic<bool> running = true;
 
@@ -35,23 +41,20 @@ void generateFakeFrame(uint8_t* y, uint8_t* u, uint8_t* v, int width, int height
 }
 
 void frameLoop() {
-    const int W = 640, H = 360;
     int i = 0;
 
     while (true) {
         Frame f;
-        f.y.resize(W * H);
-        f.u.resize(W * H / 4);
-        f.v.resize(W * H / 4);
+        f.y.resize(WIDTH * HEIGHT);
+        f.u.resize(WIDTH * HEIGHT / 4);
+        f.v.resize(WIDTH * HEIGHT / 4);
 
-        generateFakeFrame(f.y.data(), f.u.data(), f.v.data(), W, H, i++);
+        generateFakeFrame(f.y.data(), f.u.data(), f.v.data(), WIDTH, HEIGHT, i++);
         session.pushFrame(std::move(f));
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(33));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000 / FPS));
     }
 }
-
-/* --- WebSocket callbacks --- */
 
 void onOpen(int ws, void*) {
     session.onWSOpen(ws);

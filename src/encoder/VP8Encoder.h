@@ -18,6 +18,8 @@ public:
     bool init(const EncoderConfig& cfg) override;
     bool encode(const Frame& frame, std::vector<uint8_t>& out) override;
     void requestKeyFrame() override;
+    std::string getSdp() const override;
+    void setupPacketizer(int track, rtcPacketizerInit& packetizer) const override;
 
 private:
     AVCodecContext* m_ctx = nullptr;

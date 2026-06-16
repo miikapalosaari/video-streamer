@@ -4,16 +4,20 @@
 #include <iostream>
 #include <memory>
 #include "encoder/VP8Encoder.h"
+#include "encoder/EncoderFactory.h"
 
 using json = nlohmann::json;
 
 constexpr uint32_t RTP_CLOCK = 90000;
-constexpr uint32_t FPS = 30;
-constexpr uint32_t TIMESTAMP_STEP = RTP_CLOCK / FPS;
 
-WebRTCSession::WebRTCSession() {
-    m_pipeline.setEncoder(std::make_unique<VP8Encoder>());
-    m_pipeline.start(640, 360, FPS);
+WebRTCSession::WebRTCSession(int w, int h, int fps, int br, EncoderType encoderType) {
+    auto encoder = EncoderFactory::create(encoderType);
+    m_encoder = encoder.get();
+    m_pipeline.setEncoder(std::move(encoder));
+    m_fps = fps;
+    m_pipeline.start(w, h, fps, br);
+
+    m_rtpTimestampStep = RTP_CLOCK / m_fps;
 }
 
 WebRTCSession::~WebRTCSession() {
@@ -91,19 +95,19 @@ void WebRTCSession::initPeerConnection() {
 }
 
 void WebRTCSession::createVideoTrack() {
-    const char* videoSdp =
+    std::string videoSdp =
         "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
         "c=IN IP4 0.0.0.0\r\n"
         "a=mid:video\r\n"
-        "a=sendonly\r\n"
-        "a=rtpmap:96 VP8/90000\r\n"
-        "a=rtcp-mux\r\n"
-        "a=setup:actpass\r\n"
-        "a=rtcp-fb:96 nack\r\n"
-        "a=rtcp-fb:96 nack pli\r\n"
-        "a=rtcp-fb:96 goog-remb\r\n";
+        "a=sendonly\r\n";
 
-    m_videoTrack = rtcAddTrack(m_pc, videoSdp);
+    videoSdp += m_encoder->getSdp();
+
+    videoSdp +=
+        "a=rtcp-mux\r\n"
+        "a=setup:actpass\r\n";
+
+    m_videoTrack = rtcAddTrack(m_pc, videoSdp.c_str());
     if (m_videoTrack < 0) {
         std::cout << "Failed to add track: " << m_videoTrack << std::endl;
         return;
@@ -118,7 +122,7 @@ void WebRTCSession::createVideoTrack() {
     packet.sequenceNumber = 0;
     packet.timestamp = 0;
 
-    rtcSetVP8Packetizer(m_videoTrack, &packet);
+    m_encoder->setupPacketizer(m_videoTrack, packet);
 
     rtcChainRtcpReceivingSession(m_videoTrack);
     rtcChainRtcpSrReporter(m_videoTrack);
@@ -200,7 +204,7 @@ void WebRTCSession::onIceStateChange(rtcIceState state) {
     started = true;
 
     m_pipeline.setOutputCallback([this](std::vector<uint8_t>& vp8) {
-        m_rtpTimestamp += TIMESTAMP_STEP;
+        m_rtpTimestamp += m_rtpTimestampStep;
         rtcSetTrackRtpTimestamp(m_videoTrack, m_rtpTimestamp);
         rtcSendMessage(m_videoTrack, reinterpret_cast< const char*>( vp8.data()), static_cast<int>(vp8.size()));
     });
