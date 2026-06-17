@@ -11,6 +11,9 @@ pkg_check_modules(AVUTIL REQUIRED libavutil)
 pkg_check_modules(AVFORMAT REQUIRED libavformat)
 pkg_check_modules(SWSCALE REQUIRED libswscale)
 
+find_package(X11 REQUIRED)
+find_library(XEXT_LIBRARY Xext REQUIRED)
+
 set(USE_GNUTLS ON CACHE BOOL "" FORCE)
 set(USE_OPENSSL OFF CACHE BOOL "" FORCE)
 set(USE_LIBWEBSOCKETS ON CACHE BOOL "" FORCE)
@@ -39,6 +42,7 @@ add_executable(videoStreamer
     src/main.cpp
     src/webrtc/WebRTCSession.cpp
     src/pipeline/VideoPipeline.cpp
+    src/capture/X11Capture.cpp
 )
 
 target_include_directories(videoStreamer PRIVATE
@@ -46,6 +50,7 @@ target_include_directories(videoStreamer PRIVATE
     ${AVUTIL_INCLUDE_DIRS}
     ${AVFORMAT_INCLUDE_DIRS}
     ${SWSCALE_INCLUDE_DIRS}
+    ${X11_INCLUDE_DIRS}
     src
 )
 
@@ -60,9 +65,11 @@ target_link_libraries(videoStreamer PRIVATE
     LibDataChannel::LibDataChannel
     encoders
     nlohmann
-    ${AVCODEC_LIBRARIES}
-    ${AVUTIL_LIBRARIES}
-    ${AVFORMAT_LIBRARIES}
-    ${SWSCALE_LIBRARIES}
+    avcodec
+    avformat
+    avutil
+    swscale
+    ${X11_LIBRARIES}
+    ${XEXT_LIBRARY}
     pthread
 )

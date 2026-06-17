@@ -8,11 +8,12 @@
 
 #include "webrtc/WebRTCSession.h"
 #include "encoder/EncoderFactory.h"
+#include "capture/X11Capture.h"
 
 constexpr uint32_t WIDTH = 1920;
 constexpr uint32_t HEIGHT = 1080;
-constexpr uint32_t FPS = 144;
-constexpr uint32_t BITRATE = 16'000'000;
+constexpr uint32_t FPS = 60;
+constexpr uint32_t BITRATE = 10'000'000;
 EncoderType ENCODER = EncoderType::H264_NVENC;
 
 static WebRTCSession session(WIDTH, HEIGHT, FPS, BITRATE, ENCODER);
@@ -42,18 +43,29 @@ void generateFakeFrame(uint8_t* y, uint8_t* u, uint8_t* v, int width, int height
 }
 
 void frameLoop() {
-    int i = 0;
+    X11Capture cap(WIDTH, HEIGHT);
+
+    using clock = std::chrono::steady_clock;
+    const auto frameInterval = std::chrono::nanoseconds(1'000'000'000 / FPS);
+    auto nextFrameTime = clock::now();
+
+    static int frames = 0;
+    static auto last = clock::now();
 
     while (true) {
         Frame f;
-        f.y.resize(WIDTH * HEIGHT);
-        f.u.resize(WIDTH * HEIGHT / 4);
-        f.v.resize(WIDTH * HEIGHT / 4);
-
-        generateFakeFrame(f.y.data(), f.u.data(), f.v.data(), WIDTH, HEIGHT, i++);
+        cap.grab(f);
         session.pushFrame(std::move(f));
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000 / FPS));
+        auto now = clock::now();
+        if (now - last >= std::chrono::seconds(1)) {
+            std::cout << "Capture FPS: " << frames << std::endl;
+            frames = 0;
+            last = now;
+        }
+
+        nextFrameTime += frameInterval;
+        std::this_thread::sleep_until(nextFrameTime);
     }
 }
 
