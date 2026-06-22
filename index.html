@@ -108,6 +108,8 @@ pc.onconnectionstatechange = () => {
     console.log("PC state:", pc.connectionState);
 };
 
+let dc = null;
+
 pc.ondatachannel = (ev) => {
 
     console.log(
@@ -115,7 +117,7 @@ pc.ondatachannel = (ev) => {
         ev.channel.label
     );
 
-    const dc = ev.channel;
+    dc = ev.channel;
 
     dc.onopen = () => {
         console.log("DC: open");
@@ -133,6 +135,82 @@ pc.ondatachannel = (ev) => {
         console.error("DC: error", e);
     };
 };
+
+const buttonNames = [
+    "A",
+    "B",
+    "X",
+    "Y",
+    "LB",
+    "RB",
+    "LT",
+    "RT",
+    "BACK",
+    "START",
+    "LS",
+    "RS",
+    "DPAD_UP",
+    "DPAD_DOWN",
+    "DPAD_LEFT",
+    "DPAD_RIGHT",
+    "HOME"
+];
+
+function applyDeadzone(v, deadzone = 0.15) {
+    return Math.abs(v) < deadzone ? 0 : v;
+}
+
+let gamepadIndex = null;
+let previousButtons = [];
+let lastAxisSend = 0;
+
+function getButtonState(gamepad) {
+    const state = [];
+    for (let i = 0; i < gamepad.buttons.length; i++) {
+        state[i] = gamepad.buttons[i].pressed;
+    }
+    return state;
+}
+
+function pollGamepad() {
+
+    if (gamepadIndex === null) {
+        requestAnimationFrame(pollGamepad);
+        return;
+    }
+
+    const gamepad = navigator.getGamepads()[gamepadIndex];
+
+    if (!gamepad) {
+        requestAnimationFrame(pollGamepad);
+        return;
+    }
+
+    if (dc && dc.readyState === "open") {
+        dc.send(JSON.stringify({type: "buttons", state: getButtonState(gamepad)}));
+    }
+
+    const now = performance.now();
+
+    if (now - lastAxisSend > 16) {
+        lastAxisSend = now;
+
+        const lx = applyDeadzone(gamepad.axes[0]);
+        const ly = applyDeadzone(gamepad.axes[1]);
+        const rx = applyDeadzone(gamepad.axes[2]);
+        const ry = applyDeadzone(gamepad.axes[3]);
+
+        const lt = gamepad.buttons[6]?.value ?? 0;
+        const rt = gamepad.buttons[7]?.value ?? 0;
+
+        if (dc && dc.readyState === "open") {
+            dc.send(JSON.stringify({type: "input", lx, ly, rx, ry, lt, rt}));
+        }
+    }
+    requestAnimationFrame(pollGamepad);
+}
+
+pollGamepad();
 
 pc.ontrack = async (ev) => {
 
@@ -265,6 +343,18 @@ setInterval(async () => {
     });
 
 }, 2000);
+
+window.addEventListener("gamepadconnected", (e) => {
+    console.log("Gamepad connected:", e.gamepad.id);
+    gamepadIndex = e.gamepad.index;
+
+    previousButtons = new Array(e.gamepad.buttons.length).fill(false);
+});
+
+window.addEventListener("gamepaddisconnected", (e) =>  {
+    console.log("Gamepad disconnect: ", e.gamepad.id);
+    gamepadIndex = null;
+});
 
 </script>
 

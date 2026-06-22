@@ -4,6 +4,7 @@
 #include <iostream>
 #include <memory>
 #include "encoder/EncoderFactory.h"
+#include <exception>
 
 using json = nlohmann::json;
 
@@ -43,11 +44,48 @@ void WebRTCSession::onWSOpen(int ws) {
     initPeerConnection();
     createVideoTrack();
 
+    if (!m_controller.init()) {
+        std::cout << "Failed to init Virtual Controller!\n";
+    } else {
+        std::cout << "Virtual Controller ready\n";
+    }
+
     m_dc = rtcCreateDataChannel(m_pc, "test");
 
     rtcSetOpenCallback(m_dc, [](int dc, void*) {
         std::cout << "DataChannel open" << std::endl;
         rtcSendMessage(dc, "hello from C++", -1);
+    });
+
+    rtcSetMessageCallback(m_dc, [](int, const char* msg, int size, void* ptr) {
+        auto* self = static_cast<WebRTCSession*>(ptr);
+        std::string text(msg, size < 0 ? strlen(msg) : size);
+
+        try {
+            json j = json::parse(text);
+
+            if (j.contains("type") && j["type"] == "input") {
+                self->onAxes(
+                    j.value("lx", 0.0f),
+                    j.value("ly", 0.0f),
+                    j.value("rx", 0.0f),
+                    j.value("ry", 0.0f)
+                );
+
+                self->onTriggers(
+                    j.value("lt", 0.0f),
+                    j.value("rt", 0.0f)
+                );
+            }
+            else if (j.contains("type") && j["type"] == "buttons") {
+                auto arr = j["state"];
+                self->onButtonArray(arr);
+            }
+        }
+        catch (const std::exception& e) {
+            std::cout << "Exception: " << e.what() << std::endl;
+            std::cout << "Invalid input: " << text << std::endl;
+        }
     });
 
     rtcSetLocalDescription(m_pc, nullptr);
@@ -209,4 +247,87 @@ void WebRTCSession::onIceStateChange(rtcIceState state) {
     });
 
     std::cout << "Streaming enabled" << std::endl;
+}
+
+void WebRTCSession::onAxes(float lx, float ly, float rx, float ry) {
+    m_controller.setAxis(ABS_X, lx);
+    m_controller.setAxis(ABS_Y, ly);
+    m_controller.setAxis(ABS_RX, rx);
+    m_controller.setAxis(ABS_RY, ry);
+    m_controller.sync();
+}
+
+void WebRTCSession::onButton(const std::string& button, bool pressed) {
+    int code = -1;
+
+    if (button == "A") code = BTN_SOUTH;
+    else if (button == "B") code = BTN_EAST;
+    else if (button == "X") code = BTN_NORTH;
+    else if (button == "Y") code = BTN_WEST;
+
+    else if (button == "LB") code = BTN_TL;
+    else if (button == "RB") code = BTN_TR;
+
+    else if (button == "BACK") code = BTN_SELECT;
+    else if (button == "START") code = BTN_START;
+
+    else if (button == "LS") code = BTN_THUMBL;
+    else if (button == "RS") code = BTN_THUMBR;
+
+    else if (button == "DPAD_UP") code = BTN_DPAD_UP;
+    else if (button == "DPAD_DOWN") code = BTN_DPAD_DOWN;
+    else if (button == "DPAD_LEFT") code = BTN_DPAD_LEFT;
+    else if (button == "DPAD_RIGHT") code = BTN_DPAD_RIGHT;
+
+    else if (button == "HOME") code = KEY_HOME;
+
+    if (code == -1) return;
+
+    m_controller.pressButton(code, pressed);
+    m_controller.sync();
+}
+
+void WebRTCSession::onButtonArray(const nlohmann::json& arr) {
+    auto mapButton = [](int i) -> int {
+        switch (i) {
+            case 0: return BTN_SOUTH;
+            case 1: return BTN_EAST;
+            case 2: return BTN_NORTH;
+            case 3: return BTN_WEST;
+            case 4: return BTN_TL;
+            case 5: return BTN_TR;
+            case 8: return BTN_SELECT;
+            case 9: return BTN_START;
+            case 10: return BTN_THUMBL;
+            case 11: return BTN_THUMBR;
+            case 12: return BTN_DPAD_UP;
+            case 13: return BTN_DPAD_DOWN;
+            case 14: return BTN_DPAD_LEFT;
+            case 15: return BTN_DPAD_RIGHT;
+            case 16: return KEY_HOME;
+        }
+        return -1;
+    };
+
+    static std::vector<bool> last(32, false);
+
+    for (int i = 0; i < arr.size(); i++) {
+        int code = mapButton(i);
+        if (code == -1) continue;
+
+        bool pressed = arr[i];
+
+        if (last[i] != pressed) {
+            m_controller.pressButton(code, pressed);
+            last[i] = pressed;
+        }
+    }
+
+    m_controller.sync();
+}
+
+void WebRTCSession::onTriggers(float lt, float rt) {
+    m_controller.setAxis(ABS_Z,  lt * 255.0f);
+    m_controller.setAxis(ABS_RZ, rt * 255.0f);
+    m_controller.sync();
 }

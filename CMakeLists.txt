@@ -43,6 +43,7 @@ add_executable(videoStreamer
     src/webrtc/WebRTCSession.cpp
     src/pipeline/VideoPipeline.cpp
     src/capture/X11Capture.cpp
+    src/input/VirtualController.cpp
 )
 
 target_include_directories(videoStreamer PRIVATE

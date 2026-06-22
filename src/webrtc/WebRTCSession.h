@@ -8,6 +8,8 @@
 #include "core/Frame.h"
 #include "pipeline/VideoPipeline.h"
 #include "encoder/EncoderFactory.h"
+#include "input/VirtualController.h"
+#include <nlohmann/json.hpp>
 
 class WebRTCSession {
 public:
@@ -30,6 +32,11 @@ public:
     void onStateChange(rtcState state);
     void onIceStateChange(rtcIceState state);
 
+    void onAxes(float lx, float ly, float rx, float ry);
+    void onButton(const std::string& button, bool pressed);
+    void onButtonArray(const nlohmann::json& arr);
+    void onTriggers(float lt, float rt);
+
 private:
     int m_ws = -1;
     int m_pc = -1;
@@ -42,4 +49,5 @@ private:
 
     IEncoder* m_encoder = nullptr;
     VideoPipeline m_pipeline;
+    VirtualController m_controller;
 };
