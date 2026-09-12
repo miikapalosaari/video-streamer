@@ -5,16 +5,18 @@
 #include <atomic>
 #include <csignal>
 #include <cstring>
+#include <cstdint>
 
 #include "webrtc/WebRTCSession.h"
 #include "encoder/EncoderFactory.h"
 #include "capture/X11Capture.h"
+#include "logging/Logger.h"
 
 constexpr uint32_t WIDTH = 1920;
 constexpr uint32_t HEIGHT = 1080;
 constexpr uint32_t FPS = 60;
 constexpr uint32_t BITRATE = 10'000'000;
-EncoderType ENCODER = EncoderType::H264_NVENC;
+EncoderType ENCODER = EncoderType::VP8;
 
 static WebRTCSession session(WIDTH, HEIGHT, FPS, BITRATE, ENCODER);
 
@@ -79,6 +81,12 @@ void onMessage(int, const char* msg, int size, void*) {
 }
 
 int main() {
+    Logger logger;
+    logger.setLevel(LogLevel::Debug);
+    logger.enableConsole();
+    logger.enableFile("logs/log.log");
+
+    logger.info("Starting server");
     rtcInitLogger(RTC_LOG_INFO, nullptr);
 
     std::signal(SIGINT, handleSigint);
@@ -90,6 +98,7 @@ int main() {
         rtcSetOpenCallback(ws, onOpen);
         rtcSetMessageCallback(ws, onMessage);
     });
+    logger.info("Server started");
 
     std::thread(frameLoop).detach();
 
