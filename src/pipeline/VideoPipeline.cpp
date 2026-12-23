@@ -26,7 +26,10 @@ void VideoPipeline::start(int width, int height, int fps, int bitrate) {
 
 void VideoPipeline::workerLoop() {
     while (m_running) {
-        Frame f = m_queue.pop();
+        Frame f;
+        if (!m_queue.pop(f)) {
+            break;
+        }
 
         std::vector<uint8_t> encoded;
         if (!m_encoder->encode(f, encoded)) {
@@ -45,6 +48,7 @@ void VideoPipeline::pushFrame(Frame f) {
 
 void VideoPipeline::stop() {
     m_running = false;
+    m_queue.stop();
     if (m_worker.joinable()) {
         m_worker.join();
     }

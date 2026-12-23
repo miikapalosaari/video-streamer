@@ -26,24 +26,6 @@ void handleSigint(int) {
     running = false;
 }
 
-void generateFakeFrame(uint8_t* y, uint8_t* u, uint8_t* v, int width, int height, int frameIndex) {
-    memset(y, 0, width * height);
-    memset(u, 128, width * height / 4);
-    memset(v, 128, width * height / 4);
-
-    int boxW = width / 8;
-    int boxH = height / 8;
-
-    int x = (frameIndex % (width - boxW));
-    int yPos = height / 3;
-
-    for (int j = 0; j < boxH; j++) {
-        for (int i = 0; i < boxW; i++) {
-            y[(yPos + j) * width + (x + i)] = 255;
-        }
-    }
-}
-
 void frameLoop() {
     X11Capture cap(WIDTH, HEIGHT);
 
@@ -56,8 +38,10 @@ void frameLoop() {
 
     while (true) {
         Frame f;
-        cap.grab(f);
-        session.pushFrame(std::move(f));
+        if (cap.grab(f)) {
+            session.pushFrame(std::move(f));        
+            frames++;
+        }
 
         auto now = clock::now();
         if (now - last >= std::chrono::seconds(1)) {
@@ -67,6 +51,9 @@ void frameLoop() {
         }
 
         nextFrameTime += frameInterval;
+        if (nextFrameTime < now) {
+            nextFrameTime = now + frameInterval;
+        }
         std::this_thread::sleep_until(nextFrameTime);
     }
 }
