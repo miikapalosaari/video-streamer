@@ -2,6 +2,7 @@
 
 #include "encoder/VP8Encoder.h"
 #include "encoder/H264NVENCEncoder.h"
+#include "encoder/H264VAAPIEncoder.h"
 
 std::unique_ptr<IEncoder>
 EncoderFactory::create(EncoderType type) {
@@ -11,6 +12,8 @@ EncoderFactory::create(EncoderType type) {
 
         case EncoderType::H264_NVENC:
             return std::make_unique<H264NVENCEncoder>();
+        case EncoderType::H264_VAAPI:
+            return std::make_unique<H264VAAPIEncoder>();
     }
     return nullptr;
 }

@@ -19,5 +19,7 @@ private:
 
     int m_width;
     int m_height;
+    int m_srcWidth;
+    int m_srcHeight;
     std::vector<uint8_t> m_yuvFrame;
 };

@@ -32,6 +32,7 @@ add_library(encoders
     src/encoder/EncoderFactory.cpp
     src/encoder/VP8Encoder.cpp
     src/encoder/H264NVENCEncoder.cpp
+    src/encoder/H264VAAPIEncoder.cpp
 )
 
 target_include_directories(encoders PUBLIC src)

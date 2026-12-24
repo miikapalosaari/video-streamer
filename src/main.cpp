@@ -15,8 +15,8 @@
 constexpr uint32_t WIDTH = 1920;
 constexpr uint32_t HEIGHT = 1080;
 constexpr uint32_t FPS = 60;
-constexpr uint32_t BITRATE = 10'000'000;
-EncoderType ENCODER = EncoderType::VP8;
+constexpr uint32_t BITRATE = 16'000'000;
+EncoderType ENCODER = EncoderType::H264_VAAPI;
 
 static WebRTCSession session(WIDTH, HEIGHT, FPS, BITRATE, ENCODER);
 

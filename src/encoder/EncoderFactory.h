@@ -5,7 +5,8 @@
 
 enum class EncoderType {
     VP8,
-    H264_NVENC
+    H264_NVENC,
+    H264_VAAPI
 };
 
 class EncoderFactory {

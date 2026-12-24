@@ -1,7 +1,7 @@
 #include "capture/X11Capture.h"
 #include <iostream>
 
-X11Capture::X11Capture(int w, int h) : m_width(w), m_height(h) {
+X11Capture::X11Capture(int outW, int outH) : m_width(outW), m_height(outH) {
     m_display = XOpenDisplay(nullptr);
     if (!m_display) {
         throw std::runtime_error("Failed to open X display");
@@ -9,8 +9,12 @@ X11Capture::X11Capture(int w, int h) : m_width(w), m_height(h) {
 
     m_root = DefaultRootWindow(m_display);
 
+    int screen = DefaultScreen(m_display);
+    m_srcWidth = DisplayWidth(m_display, screen);
+    m_srcHeight = DisplayHeight(m_display, screen);
+
     m_sws = sws_getContext(
-        m_width, m_height, AV_PIX_FMT_BGRA,
+        m_srcWidth, m_srcHeight, AV_PIX_FMT_BGRA,
         m_width, m_height, AV_PIX_FMT_YUV420P,
         SWS_FAST_BILINEAR, nullptr, nullptr, nullptr
     );
@@ -28,7 +32,7 @@ X11Capture::~X11Capture() {
 }
 
 bool X11Capture::grab(Frame& out) {
-    XImage* img = XGetImage(m_display, m_root, 0, 0, m_width, m_height, AllPlanes, ZPixmap);
+    XImage* img = XGetImage(m_display, m_root, 0, 0, m_srcWidth, m_srcHeight, AllPlanes, ZPixmap);
     if (!img) {
         std::cerr << "XGetImage failed" << std::endl;
         return false;
@@ -44,7 +48,7 @@ bool X11Capture::grab(Frame& out) {
     uint8_t* dstSlices[3] = { dstY, dstU, dstV };
     int dstStride[3] = { m_width, m_width / 2, m_width / 2 };
 
-    sws_scale(m_sws, srcSlice, srcStride, 0, m_height, dstSlices, dstStride);
+    sws_scale(m_sws, srcSlice, srcStride, 0, m_srcHeight, dstSlices, dstStride);
 
     XDestroyImage(img);
 
