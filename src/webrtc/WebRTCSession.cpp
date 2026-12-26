@@ -5,6 +5,7 @@
 #include <memory>
 #include "encoder/EncoderFactory.h"
 #include <exception>
+#include <cstring>
 
 using json = nlohmann::json;
 
@@ -50,41 +51,57 @@ void WebRTCSession::onWSOpen(int ws) {
         std::cout << "Virtual Controller ready\n";
     }
 
-    m_dc = rtcCreateDataChannel(m_pc, "test");
+    rtcDataChannelInit dcInit{};
+    dcInit.reliability.unordered = true;
+    dcInit.reliability.maxRetransmits = 0;
+    m_dc = rtcCreateDataChannelEx(m_pc, "input", &dcInit);
+    rtcSetUserPointer(m_dc, this);
 
     rtcSetOpenCallback(m_dc, [](int dc, void*) {
         std::cout << "DataChannel open" << std::endl;
-        rtcSendMessage(dc, "hello from C++", -1);
     });
 
     rtcSetMessageCallback(m_dc, [](int, const char* msg, int size, void* ptr) {
         auto* self = static_cast<WebRTCSession*>(ptr);
-        std::string text(msg, size < 0 ? strlen(msg) : size);
 
-        try {
-            json j = json::parse(text);
+        if (size == 11 && static_cast<uint8_t>(msg[0]) == 1) {
+            const auto* data = reinterpret_cast<const uint8_t*>(msg);
 
-            if (j.contains("type") && j["type"] == "input") {
-                self->onAxes(
-                    j.value("lx", 0.0f),
-                    j.value("ly", 0.0f),
-                    j.value("rx", 0.0f),
-                    j.value("ry", 0.0f)
-                );
+            uint32_t buttons = 0;
+            std::memcpy(&buttons, data + 1, sizeof(uint32_t));
 
-                self->onTriggers(
-                    j.value("lt", 0.0f),
-                    j.value("rt", 0.0f)
-                );
+            float lx = static_cast<int8_t>(data[5]) / 127.0f;
+            float ly = static_cast<int8_t>(data[6]) / 127.0f;
+            float rx = static_cast<int8_t>(data[7]) / 127.0f;
+            float ry = static_cast<int8_t>(data[8]) / 127.0f;
+            float lt = data[9] / 255.0f;
+            float rt = data[10] / 255.0f;
+            
+            static uint32_t lastButtons = 0;
+            static constexpr int kBtnMap[17] {
+                BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST,
+                BTN_TL, BTN_TR, -1, -1,
+                BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR,
+                BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+                KEY_HOME
+            };
+
+            uint32_t changed = buttons ^ lastButtons;
+            if (changed) {
+                for (int i = 0; i < 17; ++i) {
+                    if ((changed & (1u << i)) && kBtnMap[i] != -1) {
+                        self->m_controller.pressButton(kBtnMap[i], (buttons & (1u << i)) != 0);
+                    }
+                }
+                lastButtons = buttons;
             }
-            else if (j.contains("type") && j["type"] == "buttons") {
-                auto arr = j["state"];
-                self->onButtonArray(arr);
-            }
-        }
-        catch (const std::exception& e) {
-            std::cout << "Exception: " << e.what() << std::endl;
-            std::cout << "Invalid input: " << text << std::endl;
+            self->m_controller.setAxis(ABS_X, lx);
+            self->m_controller.setAxis(ABS_Y, ly);
+            self->m_controller.setAxis(ABS_RX, rx);
+            self->m_controller.setAxis(ABS_RY, ry);
+            self->m_controller.setTrigger(ABS_Z, lt);
+            self->m_controller.setTrigger(ABS_RZ, rt);
+            self->m_controller.sync();
         }
     });
 
@@ -339,7 +356,7 @@ void WebRTCSession::onButtonArray(const nlohmann::json& arr) {
 }
 
 void WebRTCSession::onTriggers(float lt, float rt) {
-    m_controller.setAxis(ABS_Z,  lt * 255.0f);
-    m_controller.setAxis(ABS_RZ, rt * 255.0f);
+    m_controller.setTrigger(ABS_Z, lt);
+    m_controller.setTrigger(ABS_RZ, rt);
     m_controller.sync();
 }

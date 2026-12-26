@@ -128,7 +128,11 @@ export function createWebRTCClient(videoElem, {
 
     function send(payload) {
         if (dc && dc.readyState === "open") {
-            dc.send(JSON.stringify(payload));
+            if (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)) {
+                dc.send(payload);
+            } else {
+                dc.send(JSON.stringify(payload));
+            }
         }
     }
 

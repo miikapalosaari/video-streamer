@@ -91,14 +91,14 @@ bool VirtualController::init() {
 }
 
 void VirtualController::emit(int type, int code, int value) {
-    std::cout << "emit: type=" << type << " code=" << code << " value=" << value << std::endl;
+    if (m_bufCount >= 31) {
+        sync();
+    }
 
-    input_event ie{};
+    input_event& ie = m_buf[m_bufCount++];
     ie.type = type;
     ie.code = code;
     ie.value = value;
-
-    write(fd, &ie, sizeof(ie));
 }
 
 void VirtualController::setAxis(int axis, float value) {
@@ -109,10 +109,26 @@ void VirtualController::setAxis(int axis, float value) {
     emit(EV_ABS, axis, v);
 }
 
+void VirtualController::setTrigger(int axis, float value) {
+    if (value > 1.0f) value = 1.0f;
+    if (value < 0.0f) value = 0.0f;
+
+    int v = (int)(value * 255.0f);
+    emit(EV_ABS, axis, v);
+}
+
 void VirtualController::pressButton(int button, bool pressed) {
     emit(EV_KEY, button, pressed);
 }
 
 void VirtualController::sync() {
-    emit(EV_SYN, SYN_REPORT, 0);
+    if (m_bufCount == 0) return;
+
+    input_event& ie = m_buf[m_bufCount++];
+    ie.type = EV_SYN;
+    ie.code = SYN_REPORT;
+    ie.value = 0;
+
+    write(fd, m_buf, m_bufCount * sizeof(input_event));
+    m_bufCount = 0;
 }

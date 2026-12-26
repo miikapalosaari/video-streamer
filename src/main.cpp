@@ -17,7 +17,7 @@
 
 constexpr uint32_t WIDTH = 1920;
 constexpr uint32_t HEIGHT = 1080;
-constexpr uint32_t FPS = 144;
+constexpr uint32_t FPS = 60;
 constexpr uint32_t BITRATE = 20'000'000;
 EncoderType ENCODER = EncoderType::H264_VAAPI;
 
