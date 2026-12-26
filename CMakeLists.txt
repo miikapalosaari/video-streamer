@@ -15,6 +15,8 @@ pkg_check_modules(LIBVA REQUIRED libva libva-drm)
 pkg_check_modules(EGL REQUIRED egl)
 pkg_check_modules(GLES REQUIRED glesv2)
 pkg_check_modules(GBM REQUIRED gbm)
+pkg_check_modules(PULSE REQUIRED libpulse-simple libpulse)
+pkg_check_modules(OPUS REQUIRED opus)
 
 find_package(X11 REQUIRED)
 find_library(XEXT_LIBRARY Xext REQUIRED)
@@ -49,6 +51,7 @@ add_executable(videoStreamer
     src/main.cpp
     src/webrtc/WebRTCSession.cpp
     src/pipeline/VideoPipeline.cpp
+    src/pipeline/AudioPipeline.cpp
     src/capture/X11Capture.cpp
     src/capture/DRMCapture.cpp
     src/input/VirtualController.cpp
@@ -65,6 +68,8 @@ target_include_directories(videoStreamer PRIVATE
     ${EGL_INCLUDE_DIRS}
     ${GLES_INCLUDE_DIRS}
     ${GBM_INCLUDE_DIRS}
+    ${PULSE_INCLUDE_DIRS}
+    ${OPUS_INCLUDE_DIRS}
     src
 )
 
@@ -90,5 +95,7 @@ target_link_libraries(videoStreamer PRIVATE
     ${EGL_LIBRARIES}
     ${GLES_LIBRARIES}
     ${GBM_LIBRARIES}
+    ${PULSE_LIBRARIES}
+    ${OPUS_LIBRARIES}
     pthread
 )

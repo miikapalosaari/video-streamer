@@ -71,14 +71,26 @@ export function createWebRTCClient(videoElem, {
 
     pc.ontrack = (ev) => {
         console.log("TRACK:", ev.track.kind, ev.track, ev.streams);
+        
+        if (ev.track.kind === "audio") {
+            const audio = new Audio();
+            audio.srcObject = new MediaStream([ev.track]);
+            audio.autoplay = true;
+            audio.play().catch(() => {
+                window.addEventListener("pointerdown", () => audio.play(), { once: true });
+            });
+            return;
+        }
+
         const stream = ev.streams[0];
         if (!stream) {
             console.error("No stream received!");
             return;
         }
 
+        
         videoElem.srcObject = stream;
-        console.log("Attached stream");
+        console.log("Attachedstream");
 
         videoElem.onloadedmetadata = async () => {
             console.log("Metadata loaded:", videoElem.videoWidth, "x", videoElem.videoHeight);

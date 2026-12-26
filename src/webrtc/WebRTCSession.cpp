@@ -6,6 +6,7 @@
 #include "encoder/EncoderFactory.h"
 #include <exception>
 #include <cstring>
+#include <chrono>
 
 using json = nlohmann::json;
 
@@ -22,6 +23,7 @@ WebRTCSession::WebRTCSession(int w, int h, int fps, int br, EncoderType encoderT
 }
 
 WebRTCSession::~WebRTCSession() {
+    m_audioPipeline.stop();
     m_pipeline.stop();
 
     if (m_dc >= 0) {
@@ -44,6 +46,7 @@ void WebRTCSession::onWSOpen(int ws) {
 
     initPeerConnection();
     createVideoTrack();
+    createAudioTrack();
 
     if (!m_controller.init()) {
         std::cout << "Failed to init Virtual Controller!\n";
@@ -201,6 +204,38 @@ void WebRTCSession::createVideoTrack() {
     rtcSetUserPointer(m_videoTrack, this);
 }
 
+void WebRTCSession::createAudioTrack() {
+    std::string audioSdp =
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        "c=IN IP4 0.0.0.0\r\n"
+        "a=mid:audio\r\n"
+        "a=sendonly\r\n"
+        "a=rtpmap:111 opus/48000/2\r\n"
+        "a=fmtp:111 minptime=10;useinbandfec=1\r\n"
+        "a=rtcp-mux\r\n"
+        "a=setup:actpass\r\n";
+
+    m_audioTrack = rtcAddTrack(m_pc, audioSdp.c_str());
+    if (m_audioTrack < 0) {
+        std::cout << "Failed to add audio track: " << m_audioTrack << std::endl;
+        return;
+    }
+
+    rtcPacketizerInit packet{};
+    packet.ssrc = 654321;
+    packet.cname = "gamestream";
+    packet.payloadType = 111;
+    packet.clockRate = 48000;
+    packet.sequenceNumber = 0;
+    packet.timestamp = 0;
+
+    rtcSetOpusPacketizer(m_audioTrack, &packet);
+    //rtcChainRtcpSrReporter(m_audioTrack);
+    rtcSetUserPointer(m_audioTrack, this);
+
+    std::cout << "Audio track added: " << m_audioTrack << std::endl;
+}
+
 void WebRTCSession::sendWS(const std::string& msg) {
     if (m_ws < 0) {
         return;
@@ -274,6 +309,14 @@ void WebRTCSession::onIceStateChange(rtcIceState state) {
         rtcSetTrackRtpTimestamp(m_videoTrack, m_rtpTimestamp);
         rtcSendMessage(m_videoTrack, reinterpret_cast< const char*>( frame.data()), static_cast<int>(frame.size()));
     });
+
+    m_audioPipeline.setOutputCallback([this](const uint8_t* data, size_t size) {
+        if (m_audioTrack < 0) return;
+        m_audioRtpTimestamp += 480; // 10 ms at 48 kHz
+        rtcSetTrackRtpTimestamp(m_audioTrack, m_audioRtpTimestamp);
+        rtcSendMessage(m_audioTrack, reinterpret_cast<const char*>(data), static_cast<int>(size));
+    });
+    m_audioPipeline.start();
 
     std::cout << "Streaming enabled" << std::endl;
 }

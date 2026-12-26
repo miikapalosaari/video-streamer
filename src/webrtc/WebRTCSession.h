@@ -7,6 +7,7 @@
 
 #include "core/Frame.h"
 #include "pipeline/VideoPipeline.h"
+#include "pipeline/AudioPipeline.h"
 #include "encoder/EncoderFactory.h"
 #include "input/VirtualController.h"
 #include <nlohmann/json.hpp>
@@ -27,6 +28,7 @@ public:
 
     void initPeerConnection();
     void createVideoTrack();
+    void createAudioTrack();
 
     void sendWS(const std::string& msg);
     void handleSignaling(const std::string& msg);
@@ -46,12 +48,15 @@ private:
     int m_pc = -1;
     int m_dc = -1;
     int m_videoTrack = -1;
+    int m_audioTrack = -1;
 
     uint32_t m_rtpTimestamp = 0;
     uint32_t m_rtpTimestampStep = 0;
+    uint32_t m_audioRtpTimestamp = 0;
     uint32_t m_fps;
 
     IEncoder* m_encoder = nullptr;
     VideoPipeline m_pipeline;
+    AudioPipeline m_audioPipeline;
     VirtualController m_controller;
 };
