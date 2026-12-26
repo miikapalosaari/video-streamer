@@ -20,6 +20,10 @@ public:
     void onWSMessage(const std::string& msg);
 
     void pushFrame(Frame f);
+    void pushDmaBuf(const Nv12DmaBuf& frame);
+
+    bool exportSurface(Nv12DmaBuf& out);
+    void encodeExportedSurface();
 
     void initPeerConnection();
     void createVideoTrack();

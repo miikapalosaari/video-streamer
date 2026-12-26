@@ -17,6 +17,10 @@ public:
     void stop();
 
     void pushFrame(Frame f);
+    void pushDmaBuf(const Nv12DmaBuf& frame);
+
+    bool exportSurface(Nv12DmaBuf& out);
+    void encodeExportedSurface();
 
     void setEncoder(std::unique_ptr<IEncoder> encoder);
     void setOutputCallback(EncodedCallback cb);

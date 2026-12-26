@@ -46,6 +46,37 @@ void VideoPipeline::pushFrame(Frame f) {
     m_queue.push(std::move(f));
 }
 
+void VideoPipeline::pushDmaBuf(const Nv12DmaBuf& frame) {
+    if (!m_running || !m_encoder) return;
+
+    std::vector<uint8_t> encoded;
+    if (!m_encoder->encodeDmaBuf(frame, encoded)) {
+        return;
+    }
+
+    if (m_output) {
+        m_output(encoded);
+    }
+}
+
+bool VideoPipeline::exportSurface(Nv12DmaBuf& out) {
+    if (!m_running || !m_encoder) return false;
+    return m_encoder->exportSurface(out);
+}
+
+void VideoPipeline::encodeExportedSurface() {
+    if (!m_running || !m_encoder) return;
+
+    std::vector<uint8_t> encoded;
+    if (!m_encoder->encodeExportedSurface(encoded)) {
+        return;
+    }
+
+    if (m_output) {
+        m_output(encoded);
+    }
+}
+
 void VideoPipeline::stop() {
     m_running = false;
     m_queue.stop();

@@ -10,6 +10,11 @@ pkg_check_modules(AVCODEC REQUIRED libavcodec)
 pkg_check_modules(AVUTIL REQUIRED libavutil)
 pkg_check_modules(AVFORMAT REQUIRED libavformat)
 pkg_check_modules(SWSCALE REQUIRED libswscale)
+pkg_check_modules(LIBDRM REQUIRED libdrm)
+pkg_check_modules(LIBVA REQUIRED libva libva-drm)
+pkg_check_modules(EGL REQUIRED egl)
+pkg_check_modules(GLES REQUIRED glesv2)
+pkg_check_modules(GBM REQUIRED gbm)
 
 find_package(X11 REQUIRED)
 find_library(XEXT_LIBRARY Xext REQUIRED)
@@ -33,6 +38,7 @@ add_library(encoders
     src/encoder/VP8Encoder.cpp
     src/encoder/H264NVENCEncoder.cpp
     src/encoder/H264VAAPIEncoder.cpp
+    src/encoder/EGLConverter.cpp
 )
 
 target_include_directories(encoders PUBLIC src)
@@ -44,6 +50,7 @@ add_executable(videoStreamer
     src/webrtc/WebRTCSession.cpp
     src/pipeline/VideoPipeline.cpp
     src/capture/X11Capture.cpp
+    src/capture/DRMCapture.cpp
     src/input/VirtualController.cpp
 )
 
@@ -53,6 +60,11 @@ target_include_directories(videoStreamer PRIVATE
     ${AVFORMAT_INCLUDE_DIRS}
     ${SWSCALE_INCLUDE_DIRS}
     ${X11_INCLUDE_DIRS}
+    ${LIBDRM_INCLUDE_DIRS}
+    ${LIBVA_INCLUDE_DIRS}
+    ${EGL_INCLUDE_DIRS}
+    ${GLES_INCLUDE_DIRS}
+    ${GBM_INCLUDE_DIRS}
     src
 )
 
@@ -73,5 +85,10 @@ target_link_libraries(videoStreamer PRIVATE
     swscale
     ${X11_LIBRARIES}
     ${XEXT_LIBRARY}
+    ${LIBDRM_LIBRARIES}
+    ${LIBVA_LIBRARIES}
+    ${EGL_LIBRARIES}
+    ${GLES_LIBRARIES}
+    ${GBM_LIBRARIES}
     pthread
 )

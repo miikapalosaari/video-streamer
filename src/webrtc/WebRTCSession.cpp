@@ -104,6 +104,18 @@ void WebRTCSession::pushFrame(Frame f) {
     m_pipeline.pushFrame(std::move(f));
 }
 
+void WebRTCSession::pushDmaBuf(const Nv12DmaBuf& frame) {
+    m_pipeline.pushDmaBuf(frame);
+}
+
+bool WebRTCSession::exportSurface(Nv12DmaBuf& out) {
+    return m_pipeline.exportSurface(out);
+}
+
+void WebRTCSession::encodeExportedSurface() {
+    m_pipeline.encodeExportedSurface();
+}
+
 void WebRTCSession::initPeerConnection() {
     rtcConfiguration cfg{};
     const char* iceServers[] = { "stun:stun.l.google.com:19302" };
